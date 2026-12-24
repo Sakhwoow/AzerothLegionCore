@@ -138,6 +138,7 @@ bool StartDB();
 void StopDB();
 void WorldUpdateLoop();
 void ClearOnlineAccounts();
+void WaitForDatabaseQueues();
 void ShutdownCLIThread(std::thread* cliThread);
 bool LoadRealmInfo();
 variables_map GetConsoleArguments(int argc, char** argv, fs::path& configFile, std::string& cfg_service);
@@ -333,25 +334,18 @@ extern int main(int argc, char** argv)
     {
         sWorld->KickAll();                                       // save and kick all players
 
-        // A single UpdateSessions(1) pass only finishes sessions whose SaveToDB already
-        // completed by then. At real-player scale that's normally everyone, but at bot
-        // scale (hundreds of sessions queuing a save at once) some are still in flight
-        // after one pass. Any session left in World::m_sessions at this point is only
-        // cleaned up later by World::~World(), which runs automatically during global
-        // destruction -- well after sWorldSocketMgr.StopNetwork()/ClearOnlineAccounts()
-        // below and after the DatabasePools close, so its delayed WorldSession::LogoutPlayer()
-        // -> Player::SaveToDB() call segfaults on database handles that no longer exist.
-        // Confirmed via a core dump from a live shutdown with 500 bots online: crash in
-        // Player::SaveToDB() <- WorldSession::~WorldSession() <- World::~World() <-
-        // __run_exit_handlers, i.e. after main() had already returned.
-        // Keep polling (with the same per-tick budget World::Update normally gets) until
-        // every session has actually finished, with a generous but bounded cap so a
-        // genuinely stuck session can't hang shutdown forever.
+        // Bot sessions never finish on their own, so save and remove them here, while maps and
+        // databases are still alive (World::~World() runs after the pools are closed).
+        sWorld->LogoutAllBotSessions();
+
+        // Poll until the remaining (real player) sessions are gone. The cap keeps a stuck
+        // session from hanging shutdown forever.
         uint32 const sessionDrainTimeoutMs = 30000;
         uint32 sessionDrainWaitedMs = 0;
         while (!sWorld->GetAllSessions().empty() && sessionDrainWaitedMs < sessionDrainTimeoutMs)
         {
             sWorld->UpdateSessions(1);
+            sWorld->LogoutAllBotSessions();                     // bots that were still waiting to be added
             if (sWorld->GetAllSessions().empty())
                 break;
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -360,6 +354,9 @@ extern int main(int argc, char** argv)
         if (!sWorld->GetAllSessions().empty())
             TC_LOG_ERROR("server.worldserver", "%u session(s) still open after %u ms waiting on shutdown; they will be force-cleaned by World::~World() without DB access.",
                 uint32(sWorld->GetAllSessions().size()), sessionDrainWaitedMs);
+
+        // let the queued character saves land before ClearOnlineAccounts() touches the same rows
+        WaitForDatabaseQueues();
 
         sWorldSocketMgr.StopNetwork();
         sToolSocketMgr.StopNetwork();
@@ -734,8 +731,33 @@ bool StartDB()
     return true;
 }
 
+/// Wait until the asynchronous database queues are empty
+void WaitForDatabaseQueues()
+{
+    auto queued = []()
+    {
+        return CharacterDatabase.QueueSize() + LoginDatabase.QueueSize() + WorldDatabase.QueueSize() + ShopDatabase.QueueSize();
+    };
+
+    uint32 const timeoutMs = 60000;
+    uint32 waitedMs = 0;
+    while (queued() && waitedMs < timeoutMs)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitedMs += 100;
+    }
+
+    if (size_t left = queued())
+        TC_LOG_ERROR("server.worldserver", "%u database task(s) still queued after %u ms on shutdown, they may be lost.", uint32(left), waitedMs);
+    else if (waitedMs)
+        TC_LOG_INFO("server.worldserver", "Database queues drained in %u ms.", waitedMs);
+}
+
 void StopDB()
 {
+    // DatabaseWorkerPool::Close() stops its io_context and silently drops whatever is still queued
+    WaitForDatabaseQueues();
+
     CharacterDatabase.Close();
     WorldDatabase.Close();
     LoginDatabase.Close();
