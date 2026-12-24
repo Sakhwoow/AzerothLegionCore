@@ -16,6 +16,10 @@
  */
 
 #include "Unit.h"
+#ifdef __linux__
+#include <cstdlib>
+#include <execinfo.h>
+#endif
 #include "Battlefield.h"
 #include "BattlefieldMgr.h"
 #include "Battleground.h"
@@ -1636,6 +1640,24 @@ void Unit::DealMeleeDamage(CalcDamageInfo* damageInfo, bool durabilityLoss)
 
 void Unit::HandleEmoteCommand(uint32 anim_id)
 {
+    // Crash of 25.12.2026 (segfault at 0 in GetGUID): the unit had no values array, so it was already
+    // deleted or never created. The caller is unknown, record the stack and skip the emote.
+    if (!m_uint32Values)
+    {
+        TC_LOG_ERROR("misc", "Unit::HandleEmoteCommand: emote %u on a deleted or not created unit %p, skipped", anim_id, static_cast<void*>(this));
+#ifdef __linux__
+        void* frames[16];
+        int count = backtrace(frames, 16);
+        if (char** symbols = backtrace_symbols(frames, count))
+        {
+            for (int i = 0; i < count; ++i)
+                TC_LOG_ERROR("misc", "Unit::HandleEmoteCommand stack %d: %s", i, symbols[i]);
+            free(symbols);
+        }
+#endif
+        return;
+    }
+
     WorldPackets::Chat::Emote packet;
     packet.Guid = GetGUID();
     packet.EmoteID = anim_id;
