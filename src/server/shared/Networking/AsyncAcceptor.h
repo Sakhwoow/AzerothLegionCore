@@ -18,6 +18,7 @@
 #ifndef __ASYNCACCEPT_H_
 #define __ASYNCACCEPT_H_
 
+#include "Define.h"
 #include "IoContext.h"
 #include "IpAddress.h"
 #include "Log.h"
@@ -83,6 +84,16 @@ public:
             TC_LOG_INFO("network", "Failed to open acceptor %s", errorCode.message().c_str());
             return false;
         }
+
+#if TRINITY_PLATFORM != TRINITY_PLATFORM_WINDOWS
+        // без этого перезапуск падает с "failed to bind socket acceptor", пока не закрылись соединения прошлого процесса
+        _acceptor.set_option(boost::asio::ip::tcp::acceptor::reuse_address(true), errorCode);
+        if (errorCode)
+        {
+            TC_LOG_INFO("network", "Failed to set reuse_address option on acceptor %s", errorCode.message().c_str());
+            return false;
+        }
+#endif
 
         _acceptor.bind(_endpoint, errorCode);
         if (errorCode)
