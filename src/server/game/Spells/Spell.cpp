@@ -5331,8 +5331,9 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* param1 /*= nullptr*/, uint
 
     if (Unit* target = m_targets.GetUnitTarget())
     {
-        // do not allow to cast on hostile targets in sanctuary
-        if (!m_caster->IsFriendlyTo(target))
+        // do not allow to cast on hostile players and their pets in sanctuary
+        // creatures (training dummies in class halls) stay attackable, as in Unit::_IsValidAttackTarget
+        if (!m_caster->IsFriendlyTo(target) && target->GetCharmerOrOwnerPlayerOrPlayerItself())
         {
             if (m_caster->IsInSanctuary() || target->IsInSanctuary())
             {
