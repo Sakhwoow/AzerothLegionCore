@@ -334,18 +334,14 @@ extern int main(int argc, char** argv)
     {
         sWorld->KickAll();                                       // save and kick all players
 
-        // Bot sessions never finish on their own, so save and remove them here, while maps and
-        // databases are still alive (World::~World() runs after the pools are closed).
-        sWorld->LogoutAllBotSessions();
-
-        // Poll until the remaining (real player) sessions are gone. The cap keeps a stuck
-        // session from hanging shutdown forever.
+        // Poll until every session is gone (bot sessions are saved and dropped by UpdateSessions()
+        // once the world is stopped). The cap keeps a stuck session from hanging shutdown forever.
+        // A session left here is destroyed by World::~World() after the database pools are closed.
         uint32 const sessionDrainTimeoutMs = 30000;
         uint32 sessionDrainWaitedMs = 0;
         while (!sWorld->GetAllSessions().empty() && sessionDrainWaitedMs < sessionDrainTimeoutMs)
         {
             sWorld->UpdateSessions(1);
-            sWorld->LogoutAllBotSessions();                     // bots that were still waiting to be added
             if (sWorld->GetAllSessions().empty())
                 break;
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -354,6 +350,8 @@ extern int main(int argc, char** argv)
         if (!sWorld->GetAllSessions().empty())
             TC_LOG_ERROR("server.worldserver", "%u session(s) still open after %u ms waiting on shutdown; they will be force-cleaned by World::~World() without DB access.",
                 uint32(sWorld->GetAllSessions().size()), sessionDrainWaitedMs);
+        else
+            TC_LOG_INFO("server.worldserver", "Shutdown: all sessions closed in %u ms.", sessionDrainWaitedMs);
 
         // let the queued character saves land before ClearOnlineAccounts() touches the same rows
         WaitForDatabaseQueues();

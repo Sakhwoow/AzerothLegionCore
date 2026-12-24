@@ -3274,38 +3274,6 @@ void World::KickAll()
         itr->second->KickPlayer();
 }
 
-/// Save and remove every bot session. Shutdown only: must run while maps and databases are alive
-void World::LogoutAllBotSessions()
-{
-    // A bot session has no socket: KickPlayer() does nothing to it and WorldSession::Update()
-    // never reports it as finished, so UpdateSessions() keeps it in m_sessions forever. Left
-    // there, it is destroyed by World::~World() after the database pools are closed.
-    uint32 removed = 0;
-    uint32 saved = 0;
-    for (SessionMap::iterator itr = m_sessions.begin(); itr != m_sessions.end();)
-    {
-        WorldSession* session = itr->second;
-        if (!session->IsBotSession())
-        {
-            ++itr;
-            continue;
-        }
-
-        if (session->GetPlayer())
-        {
-            session->LogoutPlayer(true);
-            ++saved;
-        }
-
-        itr = m_sessions.erase(itr);
-        delete session;
-        ++removed;
-    }
-
-    if (removed)
-        TC_LOG_INFO("server.worldserver", "Shutdown: removed %u bot session(s), saved %u bot character(s).", removed, saved);
-}
-
 /// Kick (and save) all players with security level less `sec`
 void World::KickAllLess(AccountTypes sec)
 {
@@ -3647,7 +3615,19 @@ void World::UpdateSessions(uint32 diff)
         WorldSession* pSession = itr->second;
         WorldSessionFilter updater(pSession);
 
-        if (!pSession->Update(diff, updater))    // As interval = 0
+        bool keep = pSession->Update(diff, updater);    // As interval = 0
+
+        // A bot session has no socket: KickPlayer() does nothing to it and Update() never reports it
+        // as finished. At shutdown save the bot and drop its session here, while maps and databases
+        // are alive; left in m_sessions it is destroyed by World::~World() after the pools are closed.
+        if (keep && IsStopped() && pSession->IsBotSession())
+        {
+            if (pSession->GetPlayer())
+                pSession->LogoutPlayer(true);
+            keep = false;
+        }
+
+        if (!keep)
         {
             if (!RemoveQueuedPlayer(itr->second) && itr->second && getIntConfig(CONFIG_INTERVAL_DISCONNECT_TOLERANCE))
                 m_disconnects[itr->second->GetAccountId()] = time(NULL);
