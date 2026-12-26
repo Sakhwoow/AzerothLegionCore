@@ -759,6 +759,9 @@ void StopDB()
     CharacterDatabase.Close();
     WorldDatabase.Close();
     LoginDatabase.Close();
+    // otherwise the static destructors close them after MySQL::Library_End() and the exit crashes (#221)
+    ShopDatabase.Close();
+    HotfixDatabase.Close();
 
     MySQL::Library_End();
 }
