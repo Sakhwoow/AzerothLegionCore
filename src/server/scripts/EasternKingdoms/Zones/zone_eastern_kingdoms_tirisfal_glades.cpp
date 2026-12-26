@@ -16,6 +16,7 @@
  */
 
 #include "ScriptMgr.h"
+#include "ObjectAccessor.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
 
@@ -380,13 +381,20 @@ public:
 
         uint32 m_timer;
         uint32 m_phase;
-        Creature* m_npc;
+        // The recruit despawns on its own timer while this script is still running its scene,
+        // so keep the GUID and look the creature up on every use, never a raw pointer.
+        ObjectGuid m_npcGuid;
 
         void Reset()
         {
             m_timer = urand(30, 45) * IN_MILLISECONDS;
             m_phase = 0;
-            m_npc = nullptr;
+            m_npcGuid.Clear();
+        }
+
+        Creature* GetRecruit() const
+        {
+            return ObjectAccessor::GetCreature(*me, m_npcGuid);
         }
 
         void UpdateAI(const uint32 diff)
@@ -404,9 +412,13 @@ public:
             switch (m_phase)
             {
                 case 0:
+                    m_npcGuid.Clear();
                     if (Creature* npc_trigger = me->FindNearestCreature(NPC_DEATHKNELL_GRAVE_TARGET, 20.0f))
-                        if (m_npc = me->SummonCreature(NPC_RISEN_RECRUIT, npc_trigger->GetPositionX(), npc_trigger->GetPositionY(), npc_trigger->GetPositionZ(), 1.0f, TEMPSUMMON_TIMED_DESPAWN, 46000))
-                            m_npc->GetMotionMaster()->MovePath(RISEN_RECRUIT_PATH_01, false);
+                        if (Creature* npc = me->SummonCreature(NPC_RISEN_RECRUIT, npc_trigger->GetPositionX(), npc_trigger->GetPositionY(), npc_trigger->GetPositionZ(), 1.0f, TEMPSUMMON_TIMED_DESPAWN, 46000))
+                        {
+                            m_npcGuid = npc->GetGUID();
+                            npc->GetMotionMaster()->MovePath(RISEN_RECRUIT_PATH_01, false);
+                        }
                     m_phase = 1;
                     break;
                 case 1:
@@ -415,11 +427,12 @@ public:
                     m_phase = 2;
                     break;
                 case 2:
-                    if (m_npc && m_npc->IsAlive())
-                    {
-                        m_npc->SetUInt32Value(UNIT_FIELD_BYTES_1, UNIT_STAND_STATE_KNEEL);
-                        m_npc->SetFacingToObject(me);
-                    }
+                    if (Creature* npc = GetRecruit())
+                        if (npc->IsAlive())
+                        {
+                            npc->SetUInt32Value(UNIT_FIELD_BYTES_1, UNIT_STAND_STATE_KNEEL);
+                            npc->SetFacingToObject(me);
+                        }
                     m_timer = 750;
                     m_phase = 3;
                     break;
@@ -439,34 +452,38 @@ public:
                     m_phase = 6;
                     break;
                 case 6:
-                    if (m_npc && m_npc->IsAlive())
-                    {
-                        m_npc->AddAura(SPELL_RISEN_DEAD_TRANSFORM, m_npc);
-                        m_npc->CastSpell(m_npc, SPELL_RISEN_DEAD_TRANSFORM);
-                        m_npc->SetDisplayId(36775);
-                        m_npc->SetUInt32Value(UNIT_FIELD_BYTES_1, UNIT_STAND_STATE_STAND);
-                    }
+                    if (Creature* npc = GetRecruit())
+                        if (npc->IsAlive())
+                        {
+                            npc->AddAura(SPELL_RISEN_DEAD_TRANSFORM, npc);
+                            npc->CastSpell(npc, SPELL_RISEN_DEAD_TRANSFORM);
+                            npc->SetDisplayId(36775);
+                            npc->SetUInt32Value(UNIT_FIELD_BYTES_1, UNIT_STAND_STATE_STAND);
+                        }
                     m_timer = 2500;
                     m_phase = 7;
                     break;
                 case 7:
-                    if (m_npc && m_npc->IsAlive())
-                    {
-                        m_npc->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
-                        m_npc->AI()->Talk(0);
-                    }
+                    if (Creature* npc = GetRecruit())
+                        if (npc->IsAlive())
+                        {
+                            npc->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
+                            npc->AI()->Talk(0);
+                        }
                     m_timer = 3750;
                     m_phase = 8;
                     break;
                 case 8:
-                    if (m_npc && m_npc->IsAlive())
-                        m_npc->HandleEmoteCommand(EMOTE_ONESHOT_SALUTE);
+                    if (Creature* npc = GetRecruit())
+                        if (npc->IsAlive())
+                            npc->HandleEmoteCommand(EMOTE_ONESHOT_SALUTE);
                     m_timer = 2500;
                     m_phase = 9;
                     break;
                 case 9:
-                    if (m_npc && m_npc->IsAlive())
-                        m_npc->GetMotionMaster()->MovePath(RISEN_RECRUIT_PATH_02, false);
+                    if (Creature* npc = GetRecruit())
+                        if (npc->IsAlive())
+                            npc->GetMotionMaster()->MovePath(RISEN_RECRUIT_PATH_02, false);
                     m_timer = urand(15, 45) * IN_MILLISECONDS;
                     m_phase = 0;
                     break;
