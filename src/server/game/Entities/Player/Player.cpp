@@ -37,6 +37,7 @@
 #include "CellImpl.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
+#include "ChatBridge.h"
 #include "CharacterDatabaseCleaner.h"
 #include "CharacterTemplateDataStore.h"
 #include "CharacterPackets.h"
@@ -5194,6 +5195,10 @@ void Player::UpdateLocalChannels(uint32 newZone)
         Channel* removeChannel = nullptr;
         Channel* joinChannel = nullptr;
         bool sendRemove = true;
+
+        // bot sessions stay out of the world-wide General
+        if (channelEntry->ID == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled() && GetSession()->IsBotSession())
+            continue;
 
         if (CanJoinConstantChannelInZone(channelEntry, current_zone))
         {

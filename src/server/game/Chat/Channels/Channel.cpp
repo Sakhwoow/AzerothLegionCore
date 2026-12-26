@@ -17,6 +17,7 @@
  */
 
 #include "Channel.h"
+#include "ChatBridge.h"
 #include "AccountMgr.h"
 #include "ChannelAppenders.h"
 #include "Chat.h"
@@ -116,6 +117,13 @@ Channel::Channel(std::string const& name, uint32 team /*= 0*/) :
 
 void Channel::GetChannelName(std::string& channelName, uint32 channelId, LocaleConstant locale, AreaTableEntry const* zoneEntry)
 {
+    // the world-wide General has no zone in its name
+    if (channelId == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled())
+    {
+        channelName = ChatBridge::WorldGeneralName();
+        return;
+    }
+
     if (channelId)
     {
         ChatChannelsEntry const* channelEntry = sChatChannelsStore.AssertEntry(channelId);
@@ -747,6 +755,19 @@ void Channel::Say(ObjectGuid const& guid, std::string const& what, uint32 lang) 
         return;
     }
 
+    if (_channelId == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled())
+    {
+        if (Player* player = ObjectAccessor::FindConnectedPlayer(guid))
+        {
+            // bot sessions do not talk in the world-wide General
+            if (player->GetSession()->IsBotSession())
+                return;
+
+            if (lang != LANG_ADDON)
+                ChatBridge::QueueGameMessage(player, what);
+        }
+    }
+
     auto builder = [&](LocaleConstant locale)
     {
         LocaleConstant localeIdx = sWorld->GetAvailableDbcLocale(locale);
@@ -1010,6 +1031,46 @@ void Channel::SetMute(ObjectGuid const& guid, bool set)
         ChannelNameBuilder<ModeChangeAppend> builder(this, appender);
         SendToAll(builder);
     }
+}
+
+// a channel message whose sender has no character behind it: the client draws senderName as it is
+void Channel::SayAs(std::string const& senderName, std::string const& what, std::function<bool(Player const* listener)> const& skip) const
+{
+    if (what.empty())
+        return;
+
+    auto builder = [&](LocaleConstant locale)
+    {
+        LocaleConstant localeIdx = sWorld->GetAvailableDbcLocale(locale);
+
+        WorldPackets::Chat::Chat* packet = new WorldPackets::Chat::Chat();
+        packet->Initialize(CHAT_MSG_CHANNEL, LANG_UNIVERSAL, nullptr, nullptr, what, 0, GetName(localeIdx));
+        packet->SenderName = senderName;
+        packet->FakeSenderName = true;
+        return packet;
+    };
+
+    Trinity::LocalizedPacketDo<decltype(builder)> localizer(builder);
+    for (PlayerContainer::value_type const& i : _playersStore)
+        if (Player* player = ObjectAccessor::FindConnectedPlayer(i.first))
+            if (!skip || !skip(player))
+                localizer(player);
+}
+
+// a system message to the members of the channel
+void Channel::SystemLine(std::string const& line, std::function<bool(Player const* listener)> const& skip) const
+{
+    if (line.empty())
+        return;
+
+    WorldPackets::Chat::Chat packet;
+    packet.Initialize(CHAT_MSG_SYSTEM, LANG_UNIVERSAL, nullptr, nullptr, line);
+    WorldPacket const* data = packet.Write();
+
+    for (PlayerContainer::value_type const& i : _playersStore)
+        if (Player* player = ObjectAccessor::FindConnectedPlayer(i.first))
+            if (!skip || !skip(player))
+                player->SendDirectMessage(data);
 }
 
 void Channel::SendToAllInChannel(std::string senderName, std::string message, bool showGMLogo)

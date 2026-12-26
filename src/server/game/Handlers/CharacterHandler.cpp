@@ -27,6 +27,7 @@
 #include "CalendarMgr.h"
 #include "CharacterPackets.h"
 #include "Chat.h"
+#include "ChatBridge.h"
 #include "ClientConfigPackets.h"
 #include "Common.h"
 #include "DatabaseEnv.h"
@@ -1206,6 +1207,8 @@ void WorldSession::HandlePlayerLogin(LoginQueryHolder const& holder)
     _player->RemoveOnLogAuras();
 
     sScriptMgr->OnPlayerLogin(pCurrChar, firstLogin);
+
+    ChatBridge::JoinWorldGeneralOnLogin(pCurrChar);
 
     TC_METRIC_EVENT("player_events", "Login", pCurrChar->GetName());
 

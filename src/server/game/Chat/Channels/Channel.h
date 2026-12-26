@@ -21,6 +21,7 @@
 
 #include "Common.h"
 #include "ObjectGuid.h"
+#include <functional>
 #include <map>
 #include <unordered_set>
 
@@ -234,6 +235,8 @@ class TC_GAME_API Channel
         static void CleanOldChannelsInDB();
         bool IsOn(ObjectGuid who) const { return _playersStore.count(who) != 0; }
 
+        void SayAs(std::string const& senderName, std::string const& what, std::function<bool(Player const* listener)> const& skip) const;
+        void SystemLine(std::string const& line, std::function<bool(Player const* listener)> const& skip) const;
         void SendToAllInChannel(std::string senderName, std::string message, bool showGMLogo);
 
     private:

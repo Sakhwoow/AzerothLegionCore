@@ -19,6 +19,7 @@
 #include "WorldSession.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
+#include "ChatBridge.h"
 #include "ChannelPackets.h"
 #include "DB2Stores.h"
 #include "Log.h"
@@ -35,6 +36,13 @@ void WorldSession::HandleJoinChannel(WorldPackets::Channel::JoinChannel& packet)
         GetPlayerInfo().c_str(), packet.ChatChannelId, packet.CreateVoiceSession, packet.Internal, packet.ChannelName.c_str(), packet.Password.c_str());
 
     AreaTableEntry const* zone = sAreaTableStore.LookupEntry(GetPlayer()->GetZoneId());
+
+    // "/join <name of the world-wide General>" is the General itself, not a custom channel of the same name
+    bool const worldGeneral = ChatBridge::IsWorldGeneralEnabled();
+    int32 channelId = packet.ChatChannelId;
+    if (worldGeneral && !channelId && ChatBridge::IsWorldGeneralName(packet.ChannelName))
+        channelId = ChatBridge::GENERAL_CHANNEL_ID;
+
     if (packet.ChatChannelId)
     {
         ChatChannelsEntry const* channel = sChatChannelsStore.LookupEntry(packet.ChatChannelId);
@@ -52,8 +60,17 @@ void WorldSession::HandleJoinChannel(WorldPackets::Channel::JoinChannel& packet)
         return;
 
     if (ChannelMgr* cMgr = ChannelMgr::ForTeam(GetPlayer()->GetTeam()))
-        if (Channel* channel = cMgr->GetJoinChannel(packet.ChatChannelId, packet.ChannelName, zone))
+        if (Channel* channel = cMgr->GetJoinChannel(channelId, packet.ChannelName, zone))
+        {
+            // the server may have put the player into the world-wide General first: join again, so the client is told
+            if (worldGeneral && uint32(channelId) == ChatBridge::GENERAL_CHANNEL_ID && channel->IsOn(GetPlayer()->GetGUID()))
+            {
+                GetPlayer()->LeftChannel(channel);
+                channel->LeaveChannel(GetPlayer(), false);
+            }
+
             channel->JoinChannel(GetPlayer(), packet.Password);
+        }
 }
 
 void WorldSession::HandleLeaveChannel(WorldPackets::Channel::LeaveChannel& packet)

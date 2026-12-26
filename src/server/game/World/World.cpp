@@ -20,6 +20,7 @@
 */
 
 #include "World.h"
+#include "ChatBridge.h"
 #include "BattlePetDataStore.h"
 #include "WildBattlePet.h"
 #include "AccountMgr.h"
@@ -3006,6 +3007,9 @@ void World::Update(uint32 diff)
     // execute callbacks from sql queries that were queued recently
     ProcessQueryCallbacks();
     RecordTimeDiff("ProcessQueryCallbacks");
+
+    // lines of the outside chats into General
+    ChatBridge::Update(diff);
 
     ///- Erase corpses once every 20 minutes
     if (m_timers[WUPDATE_CORPSES].Passed())

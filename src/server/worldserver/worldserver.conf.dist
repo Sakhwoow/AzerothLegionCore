@@ -1869,6 +1869,22 @@ Channel.RestrictedLfg = 1
 #        Default:     1
 
 ChatLevelReq.Channel = 1
+
+#
+#    Chat.WorldGeneral.Enable
+#        General is one channel for the whole world, without bot sessions
+#        Default: 0
+#
+#    Chat.WorldGeneral.Name
+#        Default: "Общий"
+#
+#    Chat.Bridge.Enable
+#        Exchange General with the outside chats through characters.chat_bridge_out and chat_bridge_in
+#        Default: 0
+#
+Chat.WorldGeneral.Enable = 0
+Chat.WorldGeneral.Name = "Общий"
+Chat.Bridge.Enable = 0
 ChatLevelReq.Whisper = 1
 ChatLevelReq.Emote = 1
 ChatLevelReq.Say = 1

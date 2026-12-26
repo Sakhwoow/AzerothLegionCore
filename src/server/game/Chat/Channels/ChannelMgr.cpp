@@ -17,6 +17,7 @@
  */
 
 #include "ChannelMgr.h"
+#include "ChatBridge.h"
 #include "Channel.h"
 #include "ChatPackets.h"
 #include "ChannelPackets.h"
@@ -81,6 +82,9 @@ Channel* ChannelMgr::GetJoinChannel(uint32 channelId, std::string const& name, A
     if (channelId) // builtin
     {
         ChatChannelsEntry const* channelEntry = sChatChannelsStore.AssertEntry(channelId);
+        // one General for all zones
+        if (channelId == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled())
+            zoneEntry = nullptr;
         uint32 zoneId = zoneEntry ? zoneEntry->ID : 0;
         if (channelEntry->Flags & (CHANNEL_DBC_FLAG_GLOBAL | CHANNEL_DBC_FLAG_CITY_ONLY))
             zoneId = 0;
@@ -126,6 +130,9 @@ Channel* ChannelMgr::GetChannel(uint32 channelId, std::string const& name, Playe
     if (channelId) // builtin
     {
         ChatChannelsEntry const* channelEntry = sChatChannelsStore.AssertEntry(channelId);
+        // one General for all zones
+        if (channelId == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled())
+            zoneEntry = nullptr;
         uint32 zoneId = zoneEntry ? zoneEntry->ID : 0;
         if (channelEntry->Flags & (CHANNEL_DBC_FLAG_GLOBAL | CHANNEL_DBC_FLAG_CITY_ONLY))
             zoneId = 0;
@@ -183,6 +190,8 @@ void ChannelMgr::LeftChannel(std::string const& name)
 void ChannelMgr::LeftChannel(uint32 channelId, AreaTableEntry const* zoneEntry)
 {
     ChatChannelsEntry const* channelEntry = sChatChannelsStore.AssertEntry(channelId);
+    if (channelId == ChatBridge::GENERAL_CHANNEL_ID && ChatBridge::IsWorldGeneralEnabled())
+        zoneEntry = nullptr;
     uint32 zoneId = zoneEntry ? zoneEntry->ID : 0;
     if (channelEntry->Flags & (CHANNEL_DBC_FLAG_GLOBAL | CHANNEL_DBC_FLAG_CITY_ONLY))
         zoneId = 0;
