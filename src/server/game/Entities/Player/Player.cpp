@@ -440,8 +440,11 @@ Player::~Player()
     for (uint8 i = 0; i < VOID_STORAGE_MAX_SLOT; ++i)
         delete _voidStorageItems[i];
 
-    for (uint8 i = 0; i < PlayerPetDataStore.size(); i++)
-        delete PlayerPetDataStore[i];
+    // The index must not be uint8: with 256+ entries (bot hunters collect hundreds of pet rows) the loop
+    // wrapped around, deleted the same entries again and corrupted the heap on logout (#221).
+    for (PlayerPetData* petData : PlayerPetDataStore)
+        delete petData;
+    PlayerPetDataStore.clear();
 
     _battlePets.clear();
     _oldPetBattleSpellToMerge.clear();
@@ -20307,13 +20310,15 @@ void Player::QuestObjectiveSatisfy(uint32 objectId, uint32 amount, QuestObjectiv
 
 void Player::DeleteFromPlayerPetDataStore(uint32 petNumber)
 {
-    for (uint8 i = 0; i < PlayerPetDataStore.size(); ++i)
+    for (size_t i = 0; i < PlayerPetDataStore.size();)
     {
         if (PlayerPetDataStore[i]->PetId == petNumber)
         {
             delete PlayerPetDataStore[i];
-            PlayerPetDataStore.erase(PlayerPetDataStore.begin() + (i--));
+            PlayerPetDataStore.erase(PlayerPetDataStore.begin() + i);
         }
+        else
+            ++i;
     }
 }
 
