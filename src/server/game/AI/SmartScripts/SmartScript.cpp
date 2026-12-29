@@ -222,8 +222,29 @@ void SmartScript::ResetBaseObject()
     meOrigGUID.Clear();
 }
 
+namespace
+{
+    // Вложенность событий SPELLHIT в одном потоке: заклинание из действия снова попадает в цель и вызывает событие (#355)
+    thread_local uint32 s_spellHitDepth = 0;
+    constexpr uint32 MAX_SPELLHIT_DEPTH = 8;
+
+    struct SpellHitDepthGuard
+    {
+        explicit SpellHitDepthGuard(bool active) : _active(active) { if (_active) ++s_spellHitDepth; }
+        ~SpellHitDepthGuard() { if (_active) --s_spellHitDepth; }
+        bool _active;
+    };
+}
+
 void SmartScript::ProcessEventsFor(SMART_EVENT e, Unit* unit, uint32 var0, uint32 var1, bool bvar, const SpellInfo* spell, GameObject* gob, std::string const& varString)
 {
+    SpellHitDepthGuard spellHitGuard(e == SMART_EVENT_SPELLHIT);
+    if (e == SMART_EVENT_SPELLHIT && s_spellHitDepth > MAX_SPELLHIT_DEPTH)
+    {
+        TC_LOG_ERROR("scripts.ai", "SmartScript::ProcessEventsFor: SPELLHIT recursion limit reached, event skipped (creature entry %u)", me ? me->GetEntry() : 0u);
+        return;
+    }
+
     for (SmartAIEventList::iterator i = mEvents.begin(); i != mEvents.end(); ++i)
     {
         SMART_EVENT eventType = SMART_EVENT(i->GetEventType());
@@ -3603,6 +3624,9 @@ void SmartScript::ProcessEvent(SmartScriptHolder& e, Unit* unit, uint32 var0, ui
         case SMART_EVENT_SPELLHIT:
         {
             if (!spell)
+                return;
+            // событие «любое заклинание» не срабатывает от собственного заклинания существа, иначе действие «скастовать на себя» зацикливается (#355)
+            if (!e.event.spellHit.spell && unit && unit == me)
                 return;
             if ((!e.event.spellHit.spell || spell->Id == e.event.spellHit.spell) &&
                 (!e.event.spellHit.school || (spell->SchoolMask & e.event.spellHit.school)))
