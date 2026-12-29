@@ -392,7 +392,7 @@ public:
 
                 std::set<uint32> Slot;
                 Slot.insert(908);
-                sLFGMgr->JoinLfg(player, player->GetPrimarySpecialization(), Slot);
+                sLFGMgr->JoinLfg(player, lfg::PLAYER_ROLE_DAMAGE, Slot); // роль, а не номер специализации (#380)
             }
         }
 
@@ -405,6 +405,40 @@ public:
     SpellScript* GetSpellScript() const override
     {
         return new spell_q42740_SpellScript();
+    }
+};
+
+// Сцена «Вы отплыли на Расколотый берег» (SceneId 1335, заклинание 216356, задания 42740 и 43806).
+// После неё игрока надо поставить в очередь сценария 908: это делает заклинание 227058 (spell_q42740).
+// Заявка #380: сцену никто не заканчивал вызовом 227058, игрок оставался в Порту Штормграда.
+// Привязка к сцене: scene_template.ScriptName = 'scene_q42740_broken_shore' для SceneId 1335.
+class scene_q42740_broken_shore : public SceneScript
+{
+public:
+    scene_q42740_broken_shore() : SceneScript("scene_q42740_broken_shore") { }
+
+    void OnSceneComplete(Player* player, uint32 /*sceneInstanceID*/, SceneTemplate const* /*sceneTemplate*/) override
+    {
+        QueueBrokenShoreScenario(player);
+    }
+
+    // Игрок пропустил ролик клавишей Esc: сценарий всё равно нужен
+    void OnSceneCancel(Player* player, uint32 /*sceneInstanceID*/, SceneTemplate const* /*sceneTemplate*/) override
+    {
+        QueueBrokenShoreScenario(player);
+    }
+
+private:
+    static void QueueBrokenShoreScenario(Player* player)
+    {
+        if (!player)
+            return;
+
+        if (player->GetQuestStatus(42740) != QUEST_STATUS_INCOMPLETE &&
+            player->GetQuestStatus(43806) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        player->CastSpell(player, 227058, true); // Leave for Broken Shore Queue
     }
 };
 
@@ -870,6 +904,7 @@ void AddSC_stormwind_city()
     new npc_q40518();
     new spell_bi_enter_stage1();
     new spell_q42740();
+    new scene_q42740_broken_shore();
 	new npc_tele_q41106();
 	new npc_tele_qq41106();
 	new npc_tele_qqq41106();
