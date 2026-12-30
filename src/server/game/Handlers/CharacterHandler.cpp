@@ -1255,7 +1255,9 @@ void WorldSession::SendFeatureSystemStatus()
     features.EuropaTicketSystemStatus->ThrottleState.LastResetTimeBeforeNow = 111111;
     features.ComplaintStatus = 0;
     features.TutorialsEnabled = true;
-    features.NPETutorialsEnabled = true;
+    // #400: окно подсказки «новый предмет» при сборе добычи всплывало при выключенной галочке «Обучение».
+    // Подсказки новичка (NPE) сервер больше не разрешает, обычные (TutorialsEnabled) остаются. Причина по клиенту не проверена, нужна проверка игроком.
+    features.NPETutorialsEnabled = false;
     /// END OF DUMMY VALUES
 
     features.EuropaTicketSystemStatus->TicketsEnabled = sWorld->getBoolConfig(CONFIG_SUPPORT_TICKETS_ENABLED);
