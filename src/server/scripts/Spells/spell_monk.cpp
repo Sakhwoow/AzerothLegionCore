@@ -2931,11 +2931,17 @@ public:
             if (!target || !caster)
                 return;
 
-            if (caster->HasAura(SPELL_MONK_RISING_THUNDER))
-                caster->ToPlayer()->GetSpellHistory()->ResetCooldown(SPELL_MONK_THUNDER_FOCUS_TEA, true);
+            // #355: spell_linked_spell 100784 -> 107428 makes the hit creature cast
+            // Rising Sun Kick on itself; PLAYER_FIELD_* on a Creature asserts (31.12.2026)
+            Player* player = caster->ToPlayer();
+            if (!player)
+                return;
 
-            if (caster->GetUInt32Value(PLAYER_FIELD_CURRENT_SPEC_ID) == TALENT_SPEC_MONK_BATTLEDANCER)
-                caster->CastSpell(target, SPELL_MONK_MORTAL_WOUNDS, true);
+            if (player->HasAura(SPELL_MONK_RISING_THUNDER))
+                player->GetSpellHistory()->ResetCooldown(SPELL_MONK_THUNDER_FOCUS_TEA, true);
+
+            if (player->GetUInt32Value(PLAYER_FIELD_CURRENT_SPEC_ID) == TALENT_SPEC_MONK_BATTLEDANCER)
+                player->CastSpell(target, SPELL_MONK_MORTAL_WOUNDS, true);
         }
 
         void Register() override
