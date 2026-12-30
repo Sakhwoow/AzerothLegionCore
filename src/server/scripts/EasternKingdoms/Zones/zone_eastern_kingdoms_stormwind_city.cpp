@@ -409,36 +409,87 @@ public:
 };
 
 // Сцена «Вы отплыли на Расколотый берег» (SceneId 1335, заклинание 216356, задания 42740 и 43806).
-// После неё игрока надо поставить в очередь сценария 908: это делает заклинание 227058 (spell_q42740).
-// Заявка #380: сцену никто не заканчивал вызовом 227058, игрок оставался в Порту Штормграда.
 // Привязка к сцене: scene_template.ScriptName = 'scene_q42740_broken_shore' для SceneId 1335.
+// Заявка #380: сценария 908 на карте 1460 в ядре нет (нет строки scenarios, этапов, финального
+// зачёта, посадки на корабль), очередь 227058 ставила игрока в море. Решение владельца 31.12.2026
+// «пока без сценария»: после ролика (или Esc) засчитать «Расколотый берег атакован», сдать
+// задание (Генн Седогрив стоит только на Расколотом береге) и, как пропуск вступления, перенести
+// в Даларан на Расколотых островах с выполненным «В мгновение ока» (сдать Посланнику Олдбриджу).
+// «Павший лев» 40517 пропускается: Андуина 100429 в мире нет. spell_q42740 (очередь 908) оставлен
+// для будущего сценария, его теперь никто не вызывает.
 class scene_q42740_broken_shore : public SceneScript
 {
 public:
     scene_q42740_broken_shore() : SceneScript("scene_q42740_broken_shore") { }
 
+    enum
+    {
+        QUEST_BATTLE_FOR_BROKEN_SHORE_A     = 42740,
+        QUEST_BATTLE_FOR_BROKEN_SHORE_ALT   = 43806,
+        QUEST_IN_THE_BLINK_OF_AN_EYE        = 44663,
+        NPC_BROKEN_SHORE_FINALE_CREDIT      = 90918,  // «Broken Shore assaulted»
+        NPC_TAKE_PORTAL_TO_DALARAN_CREDIT   = 113762, // «Take the Portal to Dalaran»
+        NPC_DALARAN_TELEPORT_WITNESS_CREDIT = 114506, // «Dalaran's Teleportation Witnessed»
+        MAP_BROKEN_ISLES                    = 1220,
+    };
+
     void OnSceneComplete(Player* player, uint32 /*sceneInstanceID*/, SceneTemplate const* /*sceneTemplate*/) override
     {
-        QueueBrokenShoreScenario(player);
+        SkipBrokenShoreScenario(player);
     }
 
-    // Игрок пропустил ролик клавишей Esc: сценарий всё равно нужен
+    // Игрок пропустил ролик клавишей Esc: продолжение то же
     void OnSceneCancel(Player* player, uint32 /*sceneInstanceID*/, SceneTemplate const* /*sceneTemplate*/) override
     {
-        QueueBrokenShoreScenario(player);
+        SkipBrokenShoreScenario(player);
     }
 
 private:
-    static void QueueBrokenShoreScenario(Player* player)
+    static bool IsBrokenShoreQuestOpen(Player* player, uint32 questId)
+    {
+        QuestStatus status = player->GetQuestStatus(questId);
+        return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE;
+    }
+
+    static void SkipBrokenShoreScenario(Player* player)
     {
         if (!player)
             return;
 
-        if (player->GetQuestStatus(42740) != QUEST_STATUS_INCOMPLETE &&
-            player->GetQuestStatus(43806) != QUEST_STATUS_INCOMPLETE)
+        // Повторный вызов (Complete и Cancel, повтор ролика) ничего не делает: задание уже сдано
+        if (!IsBrokenShoreQuestOpen(player, QUEST_BATTLE_FOR_BROKEN_SHORE_A) &&
+            !IsBrokenShoreQuestOpen(player, QUEST_BATTLE_FOR_BROKEN_SHORE_ALT))
             return;
 
-        player->CastSpell(player, 227058, true); // Leave for Broken Shore Queue
+        player->KilledMonsterCredit(NPC_BROKEN_SHORE_FINALE_CREDIT);
+
+        for (uint32 questId : { uint32(QUEST_BATTLE_FOR_BROKEN_SHORE_A), uint32(QUEST_BATTLE_FOR_BROKEN_SHORE_ALT) })
+        {
+            if (player->GetQuestStatus(questId) != QUEST_STATUS_COMPLETE)
+                continue;
+
+            if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
+                if (player->CanRewardQuest(quest, false))
+                    player->RewardQuest(quest, 0, player, false);
+        }
+
+        // Первая цель («Вы отплыли на корабле») не выполнена: задание не сдано, никуда не переносим
+        if (IsBrokenShoreQuestOpen(player, QUEST_BATTLE_FOR_BROKEN_SHORE_A) ||
+            IsBrokenShoreQuestOpen(player, QUEST_BATTLE_FOR_BROKEN_SHORE_ALT))
+            return;
+
+        if (player->GetQuestStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) == QUEST_STATUS_NONE)
+            if (Quest const* quest = sObjectMgr->GetQuestTemplate(QUEST_IN_THE_BLINK_OF_AN_EYE))
+                player->AddQuest(quest, nullptr);
+
+        if (player->GetQuestStatus(QUEST_IN_THE_BLINK_OF_AN_EYE) == QUEST_STATUS_INCOMPLETE)
+        {
+            player->KilledMonsterCredit(NPC_TAKE_PORTAL_TO_DALARAN_CREDIT);
+            player->KilledMonsterCredit(NPC_DALARAN_TELEPORT_WITNESS_CREDIT);
+        }
+
+        // Площадка Красуса, та же точка, что у сцены телепорта Даларана (scene_dalaran_kharazan_teleportion)
+        player->TeleportTo(MAP_BROKEN_ISLES, -827.82f, 4369.25f, 738.64f, 1.893364f);
     }
 };
 
