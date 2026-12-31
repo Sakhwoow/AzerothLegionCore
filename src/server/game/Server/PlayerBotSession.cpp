@@ -758,7 +758,8 @@ bool PlayerBotSession::ProcessOfferPetitionSign(BotGlobleSchedule& schedule)
 {
 	if (PlayerLoading())
 		return false;
-	if (schedule.parameter1 == 0 && schedule.parameter2 == 0)
+	// #449: petition ObjectGuid is carried in playerGUID (see HandleOfferPetition)
+	if (schedule.parameter1 == 0 || schedule.playerGUID.IsEmpty())
 		return true;
 	Player* player = GetPlayer();
 	if (!player)
@@ -767,14 +768,10 @@ bool PlayerBotSession::ProcessOfferPetitionSign(BotGlobleSchedule& schedule)
 		return false;
 	}
 
-	uint64 signGUID = uint64(schedule.parameter1);
-	uint64 highID = uint64(schedule.parameter2) << 32;
-	signGUID |= highID;
-
     WorldPacket packet(CMSG_SIGN_PETITION, 0);
-    packet << signGUID;
-    packet << uint8(1);
     WorldPackets::Petition::SignPetition signPacket(std::move(packet));
+    signPacket.PetitionGUID = schedule.playerGUID;
+    signPacket.Choice = 1;
     HandleSignPetition(signPacket);
 	return true;
 }
