@@ -423,15 +423,13 @@ void WorldSession::HandleOfferPetition(WorldPackets::Petition::OfferPetition& pa
 
     if (player->IsPlayerBot())
     {
+        // #449: the bot signs through its own schedule (HandleSignPetition in the bot session update).
+        // The full 128-bit petition ObjectGuid travels in playerGUID, the old uint64 split did not fit Legion guids.
         if (PlayerBotSession* pSession = dynamic_cast<PlayerBotSession*>(player->GetSession()))
         {
-            //uint64 fullguid = uint64(petitionguid);
-            //uint32 lowguid = uint32(fullguid);
-            //uint32 highguid = uint32(fullguid >> 32);
-            //BotGlobleSchedule schedule1(BotGlobleScheduleType::BGSType_OfferPetitionSign, 0);
-            //schedule1.parameter1 = lowguid;
-            //schedule1.parameter2 = highguid;
-            //pSession->PushScheduleToQueue(schedule1);
+            BotGlobleSchedule schedule1(BotGlobleScheduleType::BGSType_OfferPetitionSign, packet.ItemGUID);
+            schedule1.parameter1 = 1;
+            pSession->PushScheduleToQueue(schedule1);
         }
     }
     else
