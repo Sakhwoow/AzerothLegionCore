@@ -2207,7 +2207,10 @@ public:
         void Absorb(AuraEffect* /*p_AuraEffect*/, DamageInfo& /*p_DmgInfo*/, uint32& p_AbsorbAmount)
         {
             p_AbsorbAmount = 0; //This is set at 0 because we don't want to absorb
-            GetCaster()->GetAura(SPELL_DK_BONE_SHIELD)->ModStackAmount(-1);
+            // щит лежит на цели, а не обязательно на наложившем; аура может уже сняться (#355)
+            if (Unit* target = GetTarget())
+                if (Aura* boneShield = target->GetAura(SPELL_DK_BONE_SHIELD))
+                    boneShield->ModStackAmount(-1);
         }
 
         void Register() override
