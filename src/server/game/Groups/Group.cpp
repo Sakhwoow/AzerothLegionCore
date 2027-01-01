@@ -619,12 +619,16 @@ bool Group::RemoveMember(ObjectGuid guid, const RemoveMethod& method /*= GROUP_R
             ResetMaxEnchantingLevel();
 
         // Remove player from loot rolls
-        for (Rolls::iterator it = RollId.begin(); it != RollId.end(); ++it)
+        // CountTheRoll erases from RollId (a vector): never step the iterator after it.
+        for (Rolls::iterator it = RollId.begin(); it != RollId.end();)
         {
             Roll* roll = *it;
             Roll::PlayerVote::iterator itr2 = roll->playerVote.find(guid);
             if (itr2 == roll->playerVote.end())
+            {
+                ++it;
                 continue;
+            }
 
             if (itr2->second == GREED || itr2->second == DISENCHANT)
                 --roll->totalGreed;
@@ -643,6 +647,8 @@ bool Group::RemoveMember(ObjectGuid guid, const RemoveMethod& method /*= GROUP_R
                 CountTheRoll(it);
                 it = RollId.begin();
             }
+            else
+                ++it;
         }
 
         // Update subgroups
@@ -1543,6 +1549,10 @@ void Group::CountTheRoll(Rolls::iterator rollI)
                     if (!disenchant)
                     {
                         TC_LOG_ERROR("misc", "Group::CountTheRoll: disenchant error for slot %u", roll->itemSlot);
+                        // The roll must still leave RollId, callers loop until it does.
+                        SendLootRollsComplete(*roll);
+                        RollId.erase(rollI);
+                        delete roll;
                         return;
                     }
 
