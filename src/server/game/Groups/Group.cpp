@@ -1178,7 +1178,21 @@ void Group::GroupLoot(Loot* loot, WorldObject* lootedObject)
         if (i->freeforall)
             continue;
 
-        item = ASSERT_NOTNULL(sObjectMgr->GetItemTemplate(i->itemid));
+        // #485: валюта (Order Resources и др.) не предмет, шаблона предмета у неё нет, делится отдельно для каждого игрока (FillCurrencyLoot)
+        if (i->currency)
+        {
+            i->is_underthreshold = true;
+            continue;
+        }
+
+        item = sObjectMgr->GetItemTemplate(i->itemid);
+        if (!item)
+        {
+            // #485: раньше здесь был ASSERT_NOTNULL и мир падал; предмет без шаблона никому не разрешён (AllowedForPlayer), просто пропускаем
+            TC_LOG_ERROR("misc", "Group::GroupLoot: no item template for loot item %u, skipped", i->itemid);
+            i->is_underthreshold = true;
+            continue;
+        }
 
         //roll for over-threshold item if it's one-player loot
         if (item->GetQuality() >= uint32(m_lootThreshold))
