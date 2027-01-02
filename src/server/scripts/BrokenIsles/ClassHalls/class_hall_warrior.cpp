@@ -300,6 +300,63 @@ struct npc_class_hall_warrior_aerylia : public ScriptedAI
     }
 };
 
+// Щелчок по ездовому Макке (Орда, 193478) или Элитному грифону (Альянс, 216520) в задании
+// «Возвращение на Расколотый берег» (38904 / 42815). Заявка #477: призываемый ездовой (98170, 108974)
+// не транспорт (VehicleId 0), AIName у всех пуст, сценария на карте Расколотого берега в ядре нет
+// (таблица scenarios пуста), поэтому полёт не происходит, цели «Take the flight» (96678) и
+// «Prove your valor» (103661) получить нечем. Решение «пока без сценария» (как #380):
+// засчитать обе цели и перенести игрока в Небесный оплот к Данике (сдающая задание, creature_questender),
+// саму сдачу игрок делает у неё. Призыв и ауру по щелчку гасим, иначе ездовой остаётся стоять в Даларане.
+class spell_class_hall_warrior_take_flight : public SpellScript
+{
+    PrepareSpellScript(spell_class_hall_warrior_take_flight);
+
+    enum
+    {
+        SPELL_CLICK_GRYPHON_ALLIANCE    = 216520,
+        QUEST_A_RETURN_TO_BROKEN_SHORE  = 42815,
+        CREDIT_TOOK_FLIGHT              = 96678,  // «Take the flight to the Broken Shore»
+        CREDIT_WON_SCENARIO             = 103661, // «Prove your valor on the Broken Shore»
+        MAP_SKYHOLD                     = 1479
+    };
+
+    void SkipFlight()
+    {
+        Player* player = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
+        if (!player)
+            return;
+
+        uint32 questId = GetSpellInfo()->Id == SPELL_CLICK_GRYPHON_ALLIANCE ? uint32(QUEST_A_RETURN_TO_BROKEN_SHORE) : uint32(QUEST_H_RETURN_TO_THE_BROKEN_SHORE);
+
+        // Повторный щелчок и игрок без задания: ничего не делаем
+        if (player->GetQuestStatus(questId) != QUEST_STATUS_INCOMPLETE)
+            return;
+
+        player->KilledMonsterCredit(CREDIT_TOOK_FLIGHT);
+        player->KilledMonsterCredit(CREDIT_WON_SCENARIO);
+
+        // Небесный оплот, у Даники (creature 93823): цели выполнены, задание сдаётся ей
+        player->TeleportTo(MAP_SKYHOLD, 1059.61f, 7224.6f, 100.461f, 0.0f);
+    }
+
+    void PreventSummon(SpellEffIndex effIndex)
+    {
+        PreventHitDefaultEffect(effIndex);
+    }
+
+    void PreventAura()
+    {
+        PreventHitAura();
+    }
+
+    void Register() override
+    {
+        OnCast += SpellCastFn(spell_class_hall_warrior_take_flight::SkipFlight);
+        OnEffectHit += SpellEffectFn(spell_class_hall_warrior_take_flight::PreventSummon, EFFECT_0, SPELL_EFFECT_SUMMON);
+        OnHit += SpellHitFn(spell_class_hall_warrior_take_flight::PreventAura);
+    }
+};
+
 struct npc_danica_the_reclaimer : public ScriptedAI
 {
     npc_danica_the_reclaimer(Creature* creature) : ScriptedAI(creature) { }
@@ -1301,6 +1358,7 @@ void AddSC_class_hall_warrior()
     RegisterCreatureAI(npc_sergeant_dalton_108961);
     RegisterSpellScript(spell_class_hall_warrior_jump_exit);
     RegisterSpellScript(spell_class_hall_warrior_jump_teleport);
+    RegisterSpellScript(spell_class_hall_warrior_take_flight);
 
     RegisterCreatureAI(npc_class_hall_warrior_aerylia);
 
