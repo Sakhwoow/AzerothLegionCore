@@ -1303,133 +1303,86 @@ void StoreItemInBanks(Player* player, Item* item)
             break;
 }
 
-void WorldSession::HandleSortBags(WorldPackets::Item::SortBags& /*sortBags*/)
+// Сортировка сумок и банка (#485).
+// Сумки (Bag) не сортируем и их ячейки не трогаем: SwapItem между сумками и ячейками внутри сумок
+// клал сумку в сумку и оставлял в ячейке уже удалённый предмет, мир падал в Item::GetEnchantmentId.
+// Предметы запоминаем по GUID и ищем заново перед каждым обменом: слияние стопок удаляет предмет.
+// Обмен с предметом того же вида пропускаем, он только сливает стопки и ничего не сортирует.
+static void SortItemsOfType(Player* player, uint8 type, void (*storeFirst)(Player*, Item*))
 {
-    SendPacket(WorldPackets::Item::SortBagsResult().Write());
-
-    _player->ApplyOnItems(1, [](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
+    player->ApplyOnItems(type, [storeFirst](Player* p, Item* item, uint8 /*bagSlot*/, uint8)
         {
-            StoreItemInBags(player, item);
+            if (item && !item->IsBag())
+                storeFirst(p, item);
             return true;
         });
 
     std::unordered_map<uint32, uint32> itemsQuality;
-    std::multimap<uint32, Item*> items;
+    std::multimap<uint32, ObjectGuid> items;
 
-    _player->ApplyOnItems(1, [&items, &itemsQuality](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
+    player->ApplyOnItems(type, [&items, &itemsQuality](Player* p, Item* item, uint8 /*bagSlot*/, uint8)
         {
             if (!item)
                 return false;
 
-            if (!sObjectMgr->GetItemTemplate(item->GetEntry()))
+            if (item->IsBag() || !sObjectMgr->GetItemTemplate(item->GetEntry()))
                 return true;
 
-            items.insert(std::make_pair(item->GetEntry(), item));
-            itemsQuality[item->GetEntry()] = item->GetItemLevel(player);
+            items.insert(std::make_pair(item->GetEntry(), item->GetGUID()));
+            itemsQuality[item->GetEntry()] = item->GetItemLevel(p);
 
             return true;
         });
 
-    std::multimap<uint32, std::pair<uint32, Item*>> resultMap;
+    std::multimap<uint32, ObjectGuid> resultMap;
     for (auto const& v : items)
-        resultMap.insert(std::make_pair(itemsQuality[v.first], v));
+        resultMap.insert(std::make_pair(itemsQuality[v.first], v.second));
 
     auto itr = std::begin(resultMap);
-    _player->ApplyOnItems(1, [&resultMap, &itr](Player* player, Item* /*item*/, uint8 bagSlot, uint8 itemSlot)
+    player->ApplyOnItems(type, [&resultMap, &itr](Player* p, Item* slotItem, uint8 bagSlot, uint8 itemSlot)
         {
-            if (itr == std::end(resultMap) || !itr->second.second)
+            if (!slotItem || slotItem->IsBag())
+                return true;
+
+            Item* src = nullptr;
+            while (itr != std::end(resultMap) && !src)
+            {
+                src = p->GetItemByGuid(itr->second);
+                ++itr;
+            }
+
+            if (!src)
                 return false;
 
-            player->SwapItem(itr->second.second->GetPos(), (bagSlot << 8) | itemSlot);
-            ++itr;
+            uint16 dst = uint16((bagSlot << 8) | itemSlot);
+            if (src == slotItem || src->GetPos() == dst || src->GetEntry() == slotItem->GetEntry())
+                return true;
+
+            p->SwapItem(src->GetPos(), dst);
 
             return true;
         });
+}
+
+void WorldSession::HandleSortBags(WorldPackets::Item::SortBags& /*sortBags*/)
+{
+    SendPacket(WorldPackets::Item::SortBagsResult().Write());
+
+    SortItemsOfType(_player, 1, StoreItemInBags);
 }
 
 void WorldSession::HandleSortBankBags(WorldPackets::Item::SortBankBags& /*sortBankBags*/)
 {
     SendPacket(WorldPackets::Item::SortBagsResult().Write());
 
-    _player->ApplyOnItems(2, [](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
-        {
-            StoreItemInBanks(player, item);
-            return true;
-        });
-
-    std::unordered_map<uint32, uint32> bankItemsQuality;
-    std::multimap<uint32, Item*> bankItems;
-
-    _player->ApplyOnItems(2, [&bankItems, &bankItemsQuality](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
-        {
-            if (!item)
-                return false;
-
-            if (!sObjectMgr->GetItemTemplate(item->GetEntry()))
-                return true;
-
-            bankItems.insert(std::make_pair(item->GetEntry(), item));
-            bankItemsQuality[item->GetEntry()] = item->GetItemLevel(player);
-
-            return true;
-        });
-
-    std::multimap<uint32, std::pair<uint32, Item*>> bankResultMap;
-    for (auto const& v : bankItems)
-        bankResultMap.insert(std::make_pair(bankItemsQuality[v.first], v));
-
-    auto itr = std::begin(bankResultMap);
-    _player->ApplyOnItems(2, [&bankResultMap, &itr](Player* player, Item* /*item*/, uint8 bagSlot, uint8 itemSlot)
-        {
-            if (itr == std::end(bankResultMap))
-                return false;
-
-            player->SwapItem(itr->second.second->GetPos(), (bagSlot << 8) | itemSlot);
-            ++itr;
-
-            return true;
-        });
+    SortItemsOfType(_player, 2, StoreItemInBanks);
 }
 
 void WorldSession::HandleSortReagentBankBags(WorldPackets::Item::SortReagentBankBags& /*sortReagentBankBags*/)
 {
     SendPacket(WorldPackets::Item::SortBagsResult().Write());
 
-    _player->ApplyOnItems(3, [](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
-        {
-            StoreItemInBanks(player, item);
-            return true;
-        });
-
-    std::unordered_map<uint32, uint32> bankItemsQuality;
-    std::multimap<uint32, Item*> bankItems;
-
-    _player->ApplyOnItems(3, [&bankItems, &bankItemsQuality](Player* player, Item* item, uint8 /*bagSlot*/, uint8)
-        {
-            if (!sObjectMgr->GetItemTemplate(item->GetEntry()))
-                return true;
-
-            bankItems.insert(std::make_pair(item->GetEntry(), item));
-            bankItemsQuality[item->GetEntry()] = item->GetItemLevel(player);
-
-            return true;
-        });
-
-    std::multimap<uint32, std::pair<uint32, Item*>> bankResultMap;
-    for (auto const& v : bankItems)
-        bankResultMap.insert(std::make_pair(bankItemsQuality[v.first], v));
-
-    auto itr = std::begin(bankResultMap);
-    _player->ApplyOnItems(3, [&bankResultMap, &itr](Player* player, Item* /*item*/, uint8 bagSlot, uint8 itemSlot)
-        {
-            if (itr == std::end(bankResultMap))
-                return false;
-
-            player->SwapItem(itr->second.second->GetPos(), (bagSlot << 8) | itemSlot);
-            ++itr;
-
-            return true;
-        });
+    SortItemsOfType(_player, 3, StoreItemInBanks);
 }
 
 void WorldSession::HandleRemoveNewItem(WorldPackets::Item::RemoveNewItem& removeNewItem)
