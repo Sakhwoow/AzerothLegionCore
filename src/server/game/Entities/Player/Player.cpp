@@ -17215,10 +17215,21 @@ void Player::SendQuestUpdate(uint32 questId)
     uint32 zone = 0, area = 0;
     GetZoneAndAreaId(zone, area);
 
-    SpellAreaForQuestAreaMapBounds saBounds = sSpellMgr->GetSpellAreaForQuestAreaMapBounds(area, questId);
+    // spell_area мира Legion привязан к области верхнего уровня (у Мардума 7705), а игрок обычно стоит в подобласти
+    // (Мыс Отчаяния 7741 и т.д.). Искать только по подобласти значило не найти строку и не применить фазу, пока игрок
+    // не сменит область или не перезайдёт (#493, «Атака начинается»: Кайн не появлялся после выполнения цели).
+    // Поэтому смотрим всё дерево областей, как UpdateAreaDependentAuras.
+    std::vector<uint32> areaIds;
+    if (Area* currentArea = GetArea())
+        for (Area* treeArea : currentArea->GetTree())
+            areaIds.push_back(treeArea->GetId());
+    if (areaIds.empty())
+        areaIds.push_back(area);
 
-    if (saBounds.first != saBounds.second)
+    for (uint32 areaId : areaIds)
     {
+        SpellAreaForQuestAreaMapBounds saBounds = sSpellMgr->GetSpellAreaForQuestAreaMapBounds(areaId, questId);
+
         for (SpellAreaForQuestAreaMap::const_iterator itr = saBounds.first; itr != saBounds.second; ++itr)
         {
             if (itr->second->flags & SPELL_AREA_FLAG_AUTOREMOVE && !itr->second->IsFitToRequirements(this, zone, area))
