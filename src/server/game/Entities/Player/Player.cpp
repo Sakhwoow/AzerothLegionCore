@@ -2967,6 +2967,22 @@ void Player::InitTalentForLevel()
 				for (TalentEntry const* talent : sDB2Manager.GetTalentsByPosition(getClass(), t, c))
 					RemoveTalent(talent);
 
+    // Earlier versions disabled the spell of a chosen talent when the same spell was a talent of another
+    // specialization in a still locked row (#532). Enable such spells again (the database is not edited).
+    for (PlayerTalentMap::value_type const& chosen : *GetTalentMap(GetActiveTalentGroup()))
+    {
+        if (chosen.second == PLAYERSPELL_REMOVED)
+            continue;
+
+        TalentEntry const* chosenTalent = sTalentStore.LookupEntry(chosen.first);
+        if (!chosenTalent || !chosenTalent->SpellID || chosenTalent->TierID >= talentTiers)
+            continue;
+
+        PlayerSpellMap::const_iterator spellItr = m_spells.find(chosenTalent->SpellID);
+        if (spellItr != m_spells.end() && spellItr->second->state != PLAYERSPELL_REMOVED && spellItr->second->disabled)
+            LearnSpell(chosenTalent->SpellID, false);
+    }
+
     SetUInt32Value(PLAYER_FIELD_MAX_TALENT_TIERS, talentTiers);
 
     if (!GetSession()->PlayerLoading())
@@ -3292,6 +3308,23 @@ void Player::RemoveTalent(TalentEntry const* talent)
                 keepSpell = true;
                 break;
             }
+
+    // The same spell can be a talent of two specializations in different rows
+    // (Felblade 232893: Havoc row 0, Vengeance row 2). The locked-row cleanup in InitTalentForLevel
+    // must not disable it while the current specialization has it chosen as another talent (#532).
+    if (!keepSpell)
+        for (PlayerTalentMap::value_type const& chosen : *GetTalentMap(GetActiveTalentGroup()))
+        {
+            if (chosen.first == talent->ID || chosen.second == PLAYERSPELL_REMOVED)
+                continue;
+
+            TalentEntry const* chosenTalent = sTalentStore.LookupEntry(chosen.first);
+            if (chosenTalent && chosenTalent->SpellID == talent->SpellID)
+            {
+                keepSpell = true;
+                break;
+            }
+        }
 
     if (!keepSpell)
         RemoveSpell(talent->SpellID, true);
