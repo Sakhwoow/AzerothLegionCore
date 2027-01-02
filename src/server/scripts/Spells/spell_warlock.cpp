@@ -63,6 +63,8 @@ enum WarlockSpells
     SPELL_WARLOCK_CONFLAGRATE_FIRE_AND_BRIMSTONE    = 108685,
     SPELL_WARLOCK_CORRUPTION                        = 172,
     SPELL_WARLOCK_CORRUPTION_DAMAGE                 = 146739,
+    SPELL_WARLOCK_SACROLASHS_DARK_STRIKE            = 207952,
+    SPELL_WARLOCK_SACROLASHS_DARK_STRIKE_SLOW       = 207953,
     SPELL_WARLOCK_CREATE_HEALTHSTONE                = 23517,
     SPELL_WARLOCK_CURSE_OF_DOOM_EFFECT              = 18662,
     SPELL_WARLOCK_DARK_BARGAIN_DOT                  = 110914,
@@ -2246,6 +2248,10 @@ class spell_warl_corruption_effect : public AuraScript
         //If the target is a player, only cast for the time said in ABSOLUTE_CORRUPTION
         if(caster->HasAura(SPELL_WARLOCK_ABSOLUTE_CORRUPTION))
             GetAura()->SetDuration(target->GetTypeId() == TYPEID_PLAYER ? sSpellMgr->GetSpellInfo(SPELL_WARLOCK_ABSOLUTE_CORRUPTION)->GetEffect(EFFECT_0)->BasePoints * IN_MILLISECONDS : 60 * 60 * IN_MILLISECONDS); //If not player, 1 hour
+
+        // Sacrolash's Dark Strike (item 132378): the slow only with the legendary equipped (link in spell_linked_spell removed, #510)
+        if (caster->HasAura(SPELL_WARLOCK_SACROLASHS_DARK_STRIKE))
+            caster->CastSpell(target, SPELL_WARLOCK_SACROLASHS_DARK_STRIKE_SLOW, true);
     }
 
     /*
