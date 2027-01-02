@@ -3281,14 +3281,27 @@ void Player::RemoveTalent(TalentEntry const* talent)
     if (!spellInfo)
         return;
 
-    RemoveSpell(talent->SpellID, true);
+    // The talent spell of one specialization can be a basic spell of the current one
+    // (Disengage 781: Survival talent, Beast Mastery and Marksmanship specialization spell).
+    // Removing it here disabled the spell on every login and level up (#513), so keep it.
+    bool keepSpell = false;
+    if (std::vector<SpecializationSpellsEntry const*> const* specSpells = sDB2Manager.GetSpecializationSpells(GetUInt32Value(PLAYER_FIELD_CURRENT_SPEC_ID)))
+        for (SpecializationSpellsEntry const* specSpell : *specSpells)
+            if (specSpell->SpellID == talent->SpellID)
+            {
+                keepSpell = true;
+                break;
+            }
+
+    if (!keepSpell)
+        RemoveSpell(talent->SpellID, true);
 
     // search for spells that the talent teaches and unlearn them
     for (SpellEffectInfo const* effect : spellInfo->GetEffectsForDifficulty(DIFFICULTY_NONE))
         if (effect && effect->TriggerSpell > 0 && effect->Effect == SPELL_EFFECT_LEARN_SPELL)
             RemoveSpell(effect->TriggerSpell, true);
 
-    if (talent->OverridesSpellID)
+    if (talent->OverridesSpellID && !keepSpell)
         RemoveOverrideSpell(talent->OverridesSpellID, talent->SpellID);
 
     // if this talent rank can be found in the PlayerTalentMap, mark the talent as removed so it gets deleted
