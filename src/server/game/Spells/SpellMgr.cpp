@@ -730,6 +730,30 @@ bool SpellArea::IsFitToRequirements(Player const* player, uint32 newZone, uint32
                 return bf->IsWarTime();
             break;
         }
+        case 240010: // Class Hall Banishing: своему классу в его оплоте изгнание не накладывается (#481, как в апстриме LegionCore)
+        {
+            if (!player)
+                return false;
+
+            uint32 ownClass = CLASS_NONE;
+            switch (newArea ? newArea : player->GetAreaId())
+            {
+                case 7679: ownClass = CLASS_DEATH_KNIGHT; break;
+                case 7752:
+                case 7753: ownClass = CLASS_SHAMAN; break;
+                case 7813: ownClass = CLASS_WARRIOR; break;
+                case 7879: ownClass = CLASS_MAGE; break;
+                case 8012: ownClass = CLASS_ROGUE; break;
+                case 7875: ownClass = CLASS_WARLOCK; break;
+                case 7903: ownClass = CLASS_MONK; break;
+                case 7834:
+                case 8356: ownClass = CLASS_PRIEST; break;
+                default: break;
+            }
+            if (ownClass != CLASS_NONE && player->getClass() == ownClass)
+                return false;
+            break;
+        }
 
     }
 
