@@ -1,0 +1,11 @@
+-- #496 Legion: Mardum, quest 40378 "Enter the Illidari: Ashtongue", the Felsaber (101518) cannot be clicked.
+-- The two spellclick conditions of spell 200255 use ConditionTypeOrReference 41 with (quest, creature, 1) values.
+-- In this core 41 is CONDITION_TERRAIN_SWAP, so "objective complete" is never true and nobody can click.
+-- Use CONDITION_QUEST_OBJECTIVE_COMPLETE (48) with the quest_objectives.ID: 280768 (Ashtongue forces, creature 88872),
+-- 281156 (Accept Illidan's gift, creature 101518, negated: click only until it is done).
+-- MyISAM: no transaction, apply as is. Conditions are read at world start: takes effect at the next Legion restart.
+-- Rollback (restores the old rows):
+--   UPDATE `conditions` SET `ConditionTypeOrReference`=41,`ConditionValue1`=40378,`ConditionValue2`=88872,`ConditionValue3`=1,`Comment`='' WHERE `SourceTypeOrReferenceId`=18 AND `SourceGroup`=101518 AND `SourceEntry`=200255 AND `SourceId`=0 AND `ElseGroup`=0 AND `ConditionTypeOrReference`=48 AND `ConditionValue1`=280768 AND `NegativeCondition`=0;
+--   UPDATE `conditions` SET `ConditionTypeOrReference`=41,`ConditionValue1`=40378,`ConditionValue2`=101518,`ConditionValue3`=1,`Comment`='' WHERE `SourceTypeOrReferenceId`=18 AND `SourceGroup`=101518 AND `SourceEntry`=200255 AND `SourceId`=0 AND `ElseGroup`=0 AND `ConditionTypeOrReference`=48 AND `ConditionValue1`=281156 AND `NegativeCondition`=1;
+UPDATE `conditions` SET `ConditionTypeOrReference`=48,`ConditionValue1`=280768,`ConditionValue2`=0,`ConditionValue3`=0,`Comment`='Spellclick only if Ashtongue forces objective complete' WHERE `SourceTypeOrReferenceId`=18 AND `SourceGroup`=101518 AND `SourceEntry`=200255 AND `SourceId`=0 AND `ElseGroup`=0 AND `ConditionTypeOrReference`=41 AND `ConditionValue1`=40378 AND `ConditionValue2`=88872 AND `NegativeCondition`=0;
+UPDATE `conditions` SET `ConditionTypeOrReference`=48,`ConditionValue1`=281156,`ConditionValue2`=0,`ConditionValue3`=0,`Comment`='Spellclick only if Accept Illidan gift objective not complete' WHERE `SourceTypeOrReferenceId`=18 AND `SourceGroup`=101518 AND `SourceEntry`=200255 AND `SourceId`=0 AND `ElseGroup`=0 AND `ConditionTypeOrReference`=41 AND `ConditionValue1`=40378 AND `ConditionValue2`=101518 AND `NegativeCondition`=1;
