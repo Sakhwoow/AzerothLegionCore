@@ -1304,15 +1304,21 @@ void StoreItemInBanks(Player* player, Item* item)
 }
 
 // Сортировка сумок и банка (#485).
-// Сумки (Bag) не сортируем и их ячейки не трогаем: SwapItem между сумками и ячейками внутри сумок
+// Сумки (Bag) и предметы без шаблона не сортируем и их ячейки не трогаем: SwapItem между сумками и ячейками внутри сумок
 // клал сумку в сумку и оставлял в ячейке уже удалённый предмет, мир падал в Item::GetEnchantmentId.
 // Предметы запоминаем по GUID и ищем заново перед каждым обменом: слияние стопок удаляет предмет.
 // Обмен с предметом того же вида пропускаем, он только сливает стопки и ничего не сортирует.
+static bool IsSortFixedItem(Item const* item)
+{
+    ItemTemplate const* proto = item->GetTemplate();
+    return !proto || proto->GetInventoryType() == INVTYPE_BAG;
+}
+
 static void SortItemsOfType(Player* player, uint8 type, void (*storeFirst)(Player*, Item*))
 {
     player->ApplyOnItems(type, [storeFirst](Player* p, Item* item, uint8 /*bagSlot*/, uint8)
         {
-            if (item && !item->IsBag())
+            if (item && !IsSortFixedItem(item))
                 storeFirst(p, item);
             return true;
         });
@@ -1325,7 +1331,7 @@ static void SortItemsOfType(Player* player, uint8 type, void (*storeFirst)(Playe
             if (!item)
                 return false;
 
-            if (item->IsBag() || !sObjectMgr->GetItemTemplate(item->GetEntry()))
+            if (IsSortFixedItem(item))
                 return true;
 
             items.insert(std::make_pair(item->GetEntry(), item->GetGUID()));
@@ -1341,7 +1347,7 @@ static void SortItemsOfType(Player* player, uint8 type, void (*storeFirst)(Playe
     auto itr = std::begin(resultMap);
     player->ApplyOnItems(type, [&resultMap, &itr](Player* p, Item* slotItem, uint8 bagSlot, uint8 itemSlot)
         {
-            if (!slotItem || slotItem->IsBag())
+            if (!slotItem || IsSortFixedItem(slotItem))
                 return true;
 
             Item* src = nullptr;
