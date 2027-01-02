@@ -674,6 +674,18 @@ bool Group::RemoveMember(ObjectGuid guid, const RemoveMethod& method /*= GROUP_R
 
         SendUpdate();
 
+        // Последний настоящий игрок вышел, остались только боты: такая группа
+        // никому не нужна, а боты из неё сами не выходят (BotGroupAI только
+        // сбрасывает поиск) и не принимают новых приглашений (#488). Распускаем,
+        // боты вернутся на полевой ИИ (OnPlayerBotLeaveOriginalGroup).
+        if (player && !player->IsPlayerBot() && !isBGGroup() && !isBFGroup() &&
+            GroupExistPlayerBot() && !GroupExistRealPlayer())
+        {
+            SendUpdateDestroyGroupToPlayer(player);
+            Disband();
+            return false;
+        }
+
         if (isLFGGroup() && GetMembersCount() == 1)
         {
             Player* leader = ObjectAccessor::FindConnectedPlayer(GetLeaderGUID());
